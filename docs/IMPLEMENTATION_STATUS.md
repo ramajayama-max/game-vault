@@ -1,11 +1,11 @@
 # Implementation Status
 
-## Checkpoint: Windows CI and installer pipeline
+## Checkpoint: Ludusavi integration for offline Windows games
 
 ### Implemented in source
 - Tauri 2 + React + TypeScript + Vite desktop scaffold.
 - Rust backend with SQLite initialization and dashboard/activity commands.
-- Initial Windows heuristic game-candidate scanner and My Games scan interface.
+- Initial Windows heuristic game-candidate scanner and My Games scan interface.\n- Ludusavi CLI v0.31.0 is bundled by Windows CI from the official upstream release.\n- GameVault creates an isolated Ludusavi config, supports adding generic Windows game roots, updating the official manifest, previewing save discovery, and explicitly backing up a selected title locally.\n- Phase 1 target is offline/standalone games including FitGirl and DODI repacks; launcher-aware Steam/Epic/GOG installation detection is deferred.
 - GitHub Actions Windows x64 workflow triggered by pushes to main, pull requests, and manual dispatch.
 - Frontend production compilation, Rust formatting, Rust unit tests, and Windows-target cargo check in CI.
 - NSIS installer packaging and 30-day workflow artifact upload.
