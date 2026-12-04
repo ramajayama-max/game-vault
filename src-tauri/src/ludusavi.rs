@@ -71,7 +71,7 @@ fn write_config(config: &Path, backups: &Path, roots: &[String]) -> Result<(), S
         yaml.push_str(&format!("  - path: {}\n    store: other\n", quote_yaml(root)));
     }
     yaml.push_str(&format!(
-        "backup:\n  path: {}\n  format:\n    chosen: zip\n    zip:\n      compression: deflate\n  retention:\n    full: 10\n    differential: 5\nrestore:\n  path: {}\n",
+        "backup:\n  path: {}\n  format:\n    chosen: zip\n    compression:\n      zip:\n        compression: deflate\n  retention:\n    full: 10\n    differential: 5\nrestore:\n  path: {}\n",
         quote_yaml(&backups.to_string_lossy()),
         quote_yaml(&backups.to_string_lossy())
     ));
@@ -280,7 +280,22 @@ pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: S
 }
 
 #[tauri::command]
-pub fn get_backup_history(state: State<'_, AppState>) -> Result<Vec<BackupHistoryEntry>, String> {
+pub fn get_backup_history(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<BackupHistoryEntry>, String> {
+    let (_, backup_root) = dirs(&app)?;
+    let paths: Vec<(String, String)> = {
+        let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        let mut statement = db.prepare("SELECT b.id,bf.relative_path FROM backups b JOIN backup_files bf ON bf.backup_id=b.id WHERE b.status='completed'").map_err(|e| e.to_string())?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+    };
+    {
+        let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        for (id, relative) in paths {
+            if !backup_root.join(relative).is_file() {
+                db.execute("UPDATE backups SET status='pruned',integrity_status='missing' WHERE id=?1", [&id]).map_err(|e| e.to_string())?;
+            }
+        }
+    }
     let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
     let mut statement = db.prepare(
         "SELECT b.id,g.title,b.created_at,b.completed_at,b.size_bytes,b.file_count,b.status,b.integrity_status,
