@@ -10,7 +10,8 @@ pub struct LudusaviStatus {
     pub available: bool,
     pub version: String,
     pub config_dir: String,
-    pub backup_dir: String,\n    pub roots: Vec<String>,
+    pub backup_dir: String,
+    pub roots: Vec<String>,
 }
 
 fn executable(app: &AppHandle) -> Result<PathBuf, String> {
