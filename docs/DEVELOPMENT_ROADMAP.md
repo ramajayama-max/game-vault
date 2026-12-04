@@ -27,8 +27,9 @@
 ### Backup engine
 - [ ] Safe staged backup operations
 - [ ] Preserve source-relative paths
-- [ ] Versioned backups
-- [ ] File metadata and SHA-256 hashes
+- [x] Versioned backups through Ludusavi retention (10 full, 5 differential)
+- [x] Native SQLite backup history with archive path, timestamp, size, and file count
+- [x] SHA-256 digest storage and on-demand archive verification
 - [ ] Handle permission errors, changing files, and interruption
 - [ ] Progress and cancellation
 
@@ -40,9 +41,22 @@
 - [ ] Removable USB destination detection
 - [ ] Missing-drive handling and capacity reporting
 
+### Store and downloads
+- [x] Native Store WebView window using platform Tauri engine (WebView2 on Windows, WebKitGTK on Linux)
+- [x] Configurable Store homepage and quick links for Steam, Epic, and GOG
+- [x] Browser address bar with HTTP/HTTPS navigation and automatic HTTPS for bare domains
+- [x] Browser back, forward, reload, and homepage controls
+- [x] Automatically open the configured homepage when entering the Browser section
+- [x] Isolated remote Store WebView without the main window's Tauri command capability
+- [x] Route browser-origin downloads into the GameVault Downloads folder and record completion
+- [x] Direct HTTP/HTTPS download manager with byte progress and status
+- [ ] Inline child-WebView embedded inside the main React layout (current Store opens in a dedicated GameVault window)
+- [ ] Browser-origin download byte progress, pause/resume, and cancellation
+- [ ] Persistent download history across app restarts
+
 ### Desktop integration
 - [ ] Functional game library and details
-- [ ] Backup manager and history
+- [x] Native backup history screen and per-version integrity status
 - [ ] Restore manager
 - [ ] Storage manager
 - [ ] Searchable activity logs
@@ -52,6 +66,16 @@
 Steam, GOG, Epic Games, and other launchers.
 
 ## Future
+
+### General-purpose BitTorrent downloads
+- [ ] Support opening and downloading from `.torrent` files and magnet links in the Download Manager
+- [ ] Evaluate and select a maintained BitTorrent engine with a suitable Rust integration
+- [ ] Display torrent progress, download/upload speeds, ETA, peers, and seeders
+- [ ] Support pause, resume, remove, and destination selection
+- [ ] Add configurable bandwidth limits and seeding controls
+- [ ] Integrate torrent tasks, status, and history alongside regular HTTP/HTTPS downloads
+- [ ] Keep the feature protocol-focused and user-directed; users are responsible for ensuring they have the rights to download and share the content
+
 Linux and Steam Proton, cloud storage, synchronization, and gaming profiles.
 
 ## Release gate
