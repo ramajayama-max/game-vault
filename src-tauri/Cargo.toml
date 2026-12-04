@@ -16,5 +16,5 @@ tauri-build = { version = "2", features = [] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = "0.10"\nreqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }\nurl = "2"
 tauri = { version = "2", features = [] }
