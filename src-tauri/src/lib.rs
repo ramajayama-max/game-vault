@@ -1,4 +1,5 @@
-mod game_detection;\nmod ludusavi;
+mod game_detection;
+mod ludusavi;
 
 use rusqlite::{params, Connection};
 use serde::Serialize;
