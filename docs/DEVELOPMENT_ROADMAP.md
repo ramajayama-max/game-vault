@@ -41,6 +41,16 @@
 - [ ] Removable USB destination detection
 - [ ] Missing-drive handling and capacity reporting
 
+### Store and downloads
+- [x] Native Store WebView window using platform Tauri engine (WebView2 on Windows, WebKitGTK on Linux)
+- [x] Configurable Store homepage and quick links for Steam, Epic, and GOG
+- [x] Isolated remote Store WebView without the main window's Tauri command capability
+- [x] Route browser-origin downloads into the GameVault Downloads folder and record completion
+- [x] Direct HTTP/HTTPS download manager with byte progress and status
+- [ ] Inline child-WebView embedded inside the main React layout (current Store opens in a dedicated GameVault window)
+- [ ] Browser-origin download byte progress, pause/resume, and cancellation
+- [ ] Persistent download history across app restarts
+
 ### Desktop integration
 - [ ] Functional game library and details
 - [x] Native backup history screen and per-version integrity status
