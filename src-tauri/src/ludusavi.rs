@@ -10,7 +10,7 @@ pub struct LudusaviStatus {
     pub available: bool,
     pub version: String,
     pub config_dir: String,
-    pub backup_dir: String,
+    pub backup_dir: String,\n    pub roots: Vec<String>,
 }
 
 fn executable(app: &AppHandle) -> Result<PathBuf, String> {
@@ -82,7 +82,7 @@ pub fn ludusavi_status(app: AppHandle) -> Result<LudusaviStatus, String> {
     write_config(&config, &backups, &roots)?;
     let output = Command::new(exe).arg("--version").output().map_err(|e| e.to_string())?;
     let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    Ok(LudusaviStatus { available: output.status.success(), version, config_dir: config.to_string_lossy().into_owned(), backup_dir: backups.to_string_lossy().into_owned() })
+    Ok(LudusaviStatus { available: output.status.success(), version, config_dir: config.to_string_lossy().into_owned(), backup_dir: backups.to_string_lossy().into_owned(), roots })
 }
 
 #[tauri::command]
