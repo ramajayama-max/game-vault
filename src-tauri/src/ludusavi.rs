@@ -261,7 +261,7 @@ pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: S
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
         let tx = db.unchecked_transaction().map_err(|e| format!("Start backup completion transaction: {e}"))?;
         tx.execute(
-            "UPDATE backups SET completed_at=datetime('now'),size_bytes=?1,file_count=1,status='completed',integrity_status='verified' WHERE id=?2",
+            "UPDATE backups SET completed_at=datetime('now'),size_bytes=?1,file_count=1,status='completed',integrity_status='hashed' WHERE id=?2",
             rusqlite::params![size, backup_id],
         ).map_err(|e| format!("Complete backup history record: {e}"))?;
         tx.execute(
@@ -301,4 +301,40 @@ pub fn get_backup_history(state: State<'_, AppState>) -> Result<Vec<BackupHistor
         sha256: row.get(9)?,
     })).map_err(|e| format!("Query backup history: {e}"))?;
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Read backup history: {e}"))
+}
+
+#[tauri::command]
+pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backup_id: String) -> Result<bool, String> {
+    let relative: String = {
+        let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        db.query_row(
+            "SELECT relative_path FROM backup_files WHERE backup_id=?1 ORDER BY id LIMIT 1",
+            [&backup_id],
+            |row| row.get(0),
+        ).map_err(|e| format!("Find backup archive: {e}"))?
+    };
+    let (_, backup_root) = dirs(&app)?;
+    let root = backup_root.canonicalize().map_err(|e| format!("Resolve backup folder: {e}"))?;
+    let candidate = backup_root.join(&relative);
+    let archive = candidate.canonicalize().map_err(|e| format!("Backup archive is missing: {e}"))?;
+    if !archive.starts_with(&root) {
+        return Err("Backup archive path is outside the GameVault backup folder.".into());
+    }
+    let expected: String = {
+        let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        db.query_row("SELECT sha256 FROM backup_files WHERE backup_id=?1 ORDER BY id LIMIT 1", [&backup_id], |row| row.get(0))
+            .map_err(|e| format!("Read stored backup hash: {e}"))?
+    };
+    let actual = sha256_file(&archive)?;
+    let valid = actual.eq_ignore_ascii_case(&expected);
+    let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+    db.execute(
+        "UPDATE backups SET integrity_status=?1 WHERE id=?2",
+        rusqlite::params![if valid { "verified" } else { "failed" }, backup_id],
+    ).map_err(|e| format!("Update integrity status: {e}"))?;
+    db.execute(
+        "INSERT INTO activity_logs(event_type,message,status) VALUES ('backup_verify',?1,?2)",
+        rusqlite::params![format!("Backup integrity {}: {}", if valid { "verified" } else { "failed" }, relative), if valid { "success" } else { "error" }],
+    ).map_err(|e| format!("Record integrity check: {e}"))?;
+    Ok(valid)
 }
