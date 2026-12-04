@@ -6,9 +6,9 @@ GameVault is an offline-first desktop application for managing PC game saves and
 
 ## Current status
 
-This repository contains a Tauri 2 + React + TypeScript + Rust foundation, a SQLite metadata schema, a dashboard, and an initial heuristic Windows game-candidate scanner. The scanner checks selected common installation folders and Steam library paths; it is not yet a complete game catalogue.
+This repository integrates the official Ludusavi Windows CLI and manifest for offline/standalone game installations, including repacks such as FitGirl and DODI. Users can add game installation roots, preview save discovery, and create local backups.
 
-Save discovery, Ludusavi manifest integration, backup creation/versioning, restore/conflict handling, SHA-256 verification, and USB destination workflows are still planned and are not yet implemented.
+GameVault now records each completed backup in SQLite with its game, version order, timestamp, archive path, size, and SHA-256 digest. The Backup History screen can re-check archive integrity. Ludusavi retention is configured for 10 full backups and 5 differential backups per full backup; GameVault marks history records as pruned when Ludusavi removes an old archive. Restore/conflict handling, richer save-location cards, USB destinations, and full Windows runtime QA remain in progress.
 
 ## Windows build
 
@@ -28,6 +28,7 @@ Artifacts are retained for 30 days. This workflow creates a CI artifact, not a p
 - React + TypeScript + Vite
 - Rust
 - SQLite via rusqlite
+- SHA-256 via sha2
 
 ## Development
 
