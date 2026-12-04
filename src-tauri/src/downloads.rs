@@ -27,3 +27,19 @@ pub fn start_download(app: AppHandle, manager: State<'_, DownloadManager>, url: 
   match result{Ok(())=>update(&mut |v|v.status="completed".into()),Err(e)=>{let _=std::fs::remove_file(&path);update(&mut |v|{v.status="failed".into();v.error=Some(e);});}}
  }); Ok(id)
 }
+
+
+pub(crate) fn prepare_browser_download(app: &AppHandle, url: &url::Url) -> Result<PathBuf,String> {
+ let raw=url.path_segments().and_then(|mut s|s.next_back()).filter(|s|!s.is_empty()).unwrap_or("download.bin");
+ let safe:String=raw.chars().map(|c|if c.is_ascii_alphanumeric()||matches!(c,'.'|'-'|'_'){c}else{'_'}).collect();
+ let id=NEXT_ID.fetch_add(1,Ordering::Relaxed).to_string();
+ let dir=app.path().download_dir().map_err(|e|e.to_string())?.join("GameVault"); std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
+ let path=dir.join(format!("{id}-{safe}"));
+ let manager=app.state::<DownloadManager>();
+ manager.items.lock().map_err(|_|"Download manager lock failed".to_string())?.push(DownloadItem{id,url:url.to_string(),file_name:safe,path:path.to_string_lossy().into_owned(),downloaded_bytes:0,total_bytes:None,status:"downloading".into(),error:None});
+ Ok(path)
+}
+pub(crate) fn finish_browser_download(app: &AppHandle, url: &url::Url, path: &std::path::Path, success: bool) {
+ let manager=app.state::<DownloadManager>();
+ if let Ok(mut items)=manager.items.lock(){if let Some(item)=items.iter_mut().find(|item|item.url==url.as_str()&&item.status=="downloading"){item.path=path.to_string_lossy().into_owned();if success{item.status="completed".into();item.downloaded_bytes=std::fs::metadata(path).map(|m|m.len()).unwrap_or(0);}else{item.status="failed".into();item.error=Some("The browser download did not complete".into());}}}
+}
