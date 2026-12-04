@@ -99,7 +99,7 @@ pub fn run() {
             Ok(())
         })
         .manage(downloads::DownloadManager::default())
-        .invoke_handler(tauri::generate_handler![get_dashboard_summary, get_recent_activity, scan_installed_games, store::open_store_window, downloads::start_download, downloads::list_downloads, ludusavi::ludusavi_status, ludusavi::ludusavi_add_root, ludusavi::ludusavi_scan_preview, ludusavi::ludusavi_update_manifest, ludusavi::ludusavi_backup_game, ludusavi::get_backup_history, ludusavi::verify_backup_integrity])
+        .invoke_handler(tauri::generate_handler![get_dashboard_summary, get_recent_activity, scan_installed_games, store::open_store_window, store::store_go_back, store::store_go_forward, store::store_reload, downloads::start_download, downloads::list_downloads, ludusavi::ludusavi_status, ludusavi::ludusavi_add_root, ludusavi::ludusavi_scan_preview, ludusavi::ludusavi_update_manifest, ludusavi::ludusavi_backup_game, ludusavi::get_backup_history, ludusavi::verify_backup_integrity])
         .run(tauri::generate_context!())
         .expect("error while running GameVault");
 }
