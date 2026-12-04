@@ -1,40 +1,28 @@
 # Implementation Status
 
-## Checkpoint: Windows game-detection foundation
+## Checkpoint: Windows CI and installer pipeline
 
 ### Implemented in source
 - Tauri 2 + React + TypeScript + Vite desktop scaffold.
 - Rust backend with SQLite initialization and dashboard/activity commands.
-- Initial tables for games, save locations, destinations, backups, backup files, restore history, activity, settings, and schema version.
-- Windows-only automatic scan roots for common Program Files, user game folders, Steam, Epic Games, XboxGames, and GOG Galaxy locations.
-- Steam library folder discovery from `libraryfolders.vdf` (legacy numeric and current path entries).
-- Bounded-depth, read-only executable scanning with basic installer/uninstaller exclusions.
-- Candidate confidence label based on the presence of common game-data directories.
-- Detected candidates are persisted in the local games table and a scan activity entry is recorded.
-- Temporary-directory unit tests for candidate detection and uninstaller exclusion.
-- Architecture, roadmap, and testing documentation.
+- Initial Windows heuristic game-candidate scanner and My Games scan interface.
+- GitHub Actions Windows x64 workflow triggered by pushes to main, pull requests, and manual dispatch.
+- Frontend production compilation, Rust formatting, Rust unit tests, and Windows-target cargo check in CI.
+- NSIS installer packaging and 30-day workflow artifact upload.
 
-### Detection limitations
-- This is a heuristic candidate detector, not a definitive game catalogue.
-- It currently scans only known Windows locations and a bounded directory depth; it does not scan every drive.
-- A folder with a plausible executable may be a tool or launcher rather than a game. Users should review candidates before later backup features are enabled.
-- It currently records the first eligible executable found in a candidate folder.
-- Linux and Steam Proton discovery remain Phase 2.
+### Important validation boundary
+The workflow has been committed but has not yet completed a Windows runner execution in this checkpoint. Do not consider the installer available until the Actions run is green and the installer artifact exists. CI compilation and automated tests are not a substitute for interactive testing on a real Windows 10/11 machine.
 
-### Not implemented
-- Frontend game-library scan controls and candidate review UI.
-- Ludusavi manifest integration and save discovery.
+### Still not implemented
+- Ludusavi manifest integration and robust save discovery.
 - Backup creation, versioning, and retention.
 - Restore and conflict handling.
 - SHA-256 verification.
 - USB destination detection.
-- Windows runtime verification.
-
-### Validation
-The source changes have been committed to GitHub. No local dependency installation, Rust compiler, automated test, Windows runtime, or installer build has been executed in this chat environment. The tests are added but have not yet been run. This checkpoint is not a verified Windows release.
+- Full interactive Windows QA and signed release distribution.
 
 ### Next steps
-1. Add a game-library scan and candidate review UI.
-2. Set up GitHub Actions to compile and test the Windows target.
-3. Implement manifest-based save discovery.
-4. Implement safe backup, restore, integrity, and destination workflows.
+1. Inspect the first Windows Actions run and fix any frontend, Rust, or packaging failures.
+2. Download and smoke-test the resulting NSIS installer.
+3. Have the user perform real Windows installation and scan testing.
+4. Implement manifest-based save discovery, followed by backup and restore workflows.
