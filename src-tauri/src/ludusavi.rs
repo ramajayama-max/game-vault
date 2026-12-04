@@ -353,3 +353,35 @@ pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backu
     ).map_err(|e| format!("Record integrity check: {e}"))?;
     Ok(valid)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn sha256_file_matches_known_digest() {
+        let path = std::env::temp_dir().join(format!("gamevault-sha256-{}.tmp", std::process::id()));
+        let mut file = fs::File::create(&path).unwrap();
+        file.write_all(b"abc").unwrap();
+        drop(file);
+        assert_eq!(
+            sha256_file(&path).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn archive_snapshot_detects_new_zip_archive() {
+        let root = std::env::temp_dir().join(format!("gamevault-archive-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let before = archive_snapshot(&root);
+        let archive = root.join("test-backup.zip");
+        fs::write(&archive, b"backup").unwrap();
+        assert_eq!(find_new_archive(&root, &before).unwrap(), archive);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
