@@ -86,12 +86,12 @@ pub fn hide_embedded_browser(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn store_go_back(app: AppHandle) -> Result<(), String> {
-    browser(&app)?.go_back().map_err(|e| format!("Browser back: {e}"))
+    browser(&app)?.eval("history.back()").map_err(|e| format!("Browser back: {e}"))
 }
 
 #[tauri::command]
 pub fn store_go_forward(app: AppHandle) -> Result<(), String> {
-    browser(&app)?.go_forward().map_err(|e| format!("Browser forward: {e}"))
+    browser(&app)?.eval("history.forward()").map_err(|e| format!("Browser forward: {e}"))
 }
 
 #[tauri::command]
