@@ -39,7 +39,7 @@ pub async fn open_store_window(
         return Ok(());
     }
 
-    let main = app.get_webview_window("main")
+    let main = app.get_window("main")
         .ok_or_else(|| "GameVault main window is not available.".to_string())?;
     let download_app = app.clone();
     let builder = WebviewBuilder::new(BROWSER_LABEL, WebviewUrl::External(parsed))
@@ -61,8 +61,7 @@ pub async fn open_store_window(
             }
         });
 
-    main.window()
-        .add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(width, height))
+    main.add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(width, height))
         .map_err(|e| format!("Create embedded browser: {e}"))?;
     Ok(())
 }
