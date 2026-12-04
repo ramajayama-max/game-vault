@@ -46,7 +46,7 @@ fn write_config(config: &Path, backups: &Path, roots: &[String]) -> Result<(), S
     for root in roots {
         yaml.push_str(&format!("  - path: {}\n    store: other\n", quote_yaml(root)));
     }
-    yaml.push_str(&format!("backup:\n  path: {}\nrestore:\n  path: {}\n", quote_yaml(&backups.to_string_lossy()), quote_yaml(&backups.to_string_lossy())));
+    yaml.push_str(&format!("backup:\n  path: {}\n  format:\n    chosen: zip\n    zip:\n      compression: deflate\n  retention:\n    full: 10\n    differential: 5\nrestore:\n  path: {}\n", quote_yaml(&backups.to_string_lossy()), quote_yaml(&backups.to_string_lossy())));
     fs::write(config.join("config.yaml"), yaml).map_err(|e| format!("Write Ludusavi config: {e}"))
 }
 
