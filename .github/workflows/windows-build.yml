@@ -1,4 +1,5 @@
 name: Windows build
+# CI rerun after Rust download manager fixes
 
 on:
   push:
