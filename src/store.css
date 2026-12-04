@@ -1,0 +1,8 @@
+.browser-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.browser-toolbar button{height:36px;min-width:36px;display:grid;place-items:center;background:#242333;border:1px solid #39364c;border-radius:7px;color:#c6b5ff;padding:0 10px}
+.browser-toolbar button:hover,.store-shortcuts button:hover{background:#302b45}
+.browser-toolbar input{height:36px;flex:1;min-width:180px;background:#0f1016;border:1px solid #393947;border-radius:7px;padding:0 11px;color:#eee;font:inherit;font-size:11px}
+.browser-toolbar .browser-go{display:block;background:#7652d5;border-color:#7652d5;color:#fff;font-size:10px;font-weight:600;padding:0 15px}
+.store-panel{gap:13px}
+.store-panel .muted{max-width:900px}
+@media(max-width:640px){.browser-toolbar{display:grid;grid-template-columns:36px 36px 36px 1fr 42px 36px}.browser-toolbar input{min-width:0;width:100%}}
