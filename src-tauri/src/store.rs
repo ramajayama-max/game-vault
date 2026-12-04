@@ -44,6 +44,7 @@ pub async fn open_store_window(
     let download_app = app.clone();
     let builder = WebviewBuilder::new(BROWSER_LABEL, WebviewUrl::External(parsed))
         .on_navigation(|url| matches!(url.scheme(), "http" | "https"))
+        .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
         .on_download(move |_webview, event| {
             match event {
                 DownloadEvent::Requested { url, destination } => {
