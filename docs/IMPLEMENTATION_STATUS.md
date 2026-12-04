@@ -21,7 +21,13 @@
 ### Important validation boundary
 The workflow has been committed but has not yet completed a Windows runner execution in this checkpoint. Do not consider the installer available until the Actions run is green and the installer artifact exists. CI compilation and automated tests are not a substitute for interactive testing on a real Windows 10/11 machine.
 
-### Still not implemented
+### Store and download integration checkpoint
+
+Implemented on the feature branch: a configurable Store entry point opens a dedicated Tauri WebView window, using WebView2 on Windows and WebKitGTK on Linux. The remote Store window has no `default` capability, so it does not inherit the main app's privileged Tauri commands. The WebView download callback directs browser downloads to the GameVault Downloads folder and records requested/completed/failed status. Direct HTTP/HTTPS downloads use a Rust streaming worker and report byte progress in the Downloads screen.
+
+Limitations: the Store is currently a separate GameVault-owned window rather than a child view inside the main React layout. Tauri's download callback reports request and completion events, not per-chunk progress, so browser-origin download progress is not yet available. Downloads requiring a login/session are supported when initiated in the Store WebView; direct-URL downloads do not inherit browser cookies. Download history is currently in memory and resets when the app restarts.
+
+## Still not implemented
 - Restore and conflict handling.
 - Safe staged backup operations with interruption recovery and progress/cancellation.
 - Detailed native save-location cards parsed from Ludusavi preview output.
