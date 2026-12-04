@@ -1,6 +1,17 @@
-use std::{fs, path::{Path, PathBuf}, process::Command};
+use std::{
+    collections::HashMap,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Manager, State};
+
+use crate::AppState;
 
 const MANIFEST_URL: &str = "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml";
 
@@ -12,6 +23,21 @@ pub struct LudusaviStatus {
     pub config_dir: String,
     pub backup_dir: String,
     pub roots: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupHistoryEntry {
+    pub id: String,
+    pub game_title: String,
+    pub created_at: String,
+    pub completed_at: Option<String>,
+    pub size_bytes: i64,
+    pub file_count: i64,
+    pub status: String,
+    pub integrity_status: String,
+    pub archive_path: Option<String>,
+    pub sha256: Option<String>,
 }
 
 fn executable(app: &AppHandle) -> Result<PathBuf, String> {
@@ -40,14 +66,15 @@ fn quote_yaml(value: &str) -> String {
 }
 
 fn write_config(config: &Path, backups: &Path, roots: &[String]) -> Result<(), String> {
-    let mut yaml = format!(
-        "manifest:\n  enable: true\n  url: \"{}\"\nroots:\n",
-        MANIFEST_URL
-    );
+    let mut yaml = format!("manifest:\n  enable: true\n  url: \"{}\"\nroots:\n", MANIFEST_URL);
     for root in roots {
         yaml.push_str(&format!("  - path: {}\n    store: other\n", quote_yaml(root)));
     }
-    yaml.push_str(&format!("backup:\n  path: {}\n  format:\n    chosen: zip\n    zip:\n      compression: deflate\n  retention:\n    full: 10\n    differential: 5\nrestore:\n  path: {}\n", quote_yaml(&backups.to_string_lossy()), quote_yaml(&backups.to_string_lossy())));
+    yaml.push_str(&format!(
+        "backup:\n  path: {}\n  format:\n    chosen: zip\n    zip:\n      compression: deflate\n  retention:\n    full: 10\n    differential: 5\nrestore:\n  path: {}\n",
+        quote_yaml(&backups.to_string_lossy()),
+        quote_yaml(&backups.to_string_lossy())
+    ));
     fs::write(config.join("config.yaml"), yaml).map_err(|e| format!("Write Ludusavi config: {e}"))
 }
 
@@ -73,6 +100,69 @@ fn run_cli(app: &AppHandle, args: &[&str]) -> Result<String, String> {
         return Err(if stderr.is_empty() { stdout } else { stderr });
     }
     Ok(if stdout.is_empty() { stderr } else { stdout })
+}
+
+fn collect_archives(root: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(root) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_archives(&path, found);
+        } else if path.extension().is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("7z")
+        }) {
+            found.push(path);
+        }
+    }
+}
+
+fn archive_snapshot(root: &Path) -> HashMap<PathBuf, (u64, Option<SystemTime>)> {
+    let mut files = Vec::new();
+    collect_archives(root, &mut files);
+    files.into_iter().filter_map(|path| {
+        let metadata = fs::metadata(&path).ok()?;
+        Some((path, (metadata.len(), metadata.modified().ok())))
+    }).collect()
+}
+
+fn find_new_archive(root: &Path, before: &HashMap<PathBuf, (u64, Option<SystemTime>)>) -> Result<PathBuf, String> {
+    let mut files = Vec::new();
+    collect_archives(root, &mut files);
+    let mut changed: Vec<(SystemTime, PathBuf)> = files.into_iter().filter_map(|path| {
+        let metadata = fs::metadata(&path).ok()?;
+        let modified = metadata.modified().ok()?;
+        let unchanged = before.get(&path).is_some_and(|(size, old_time)| {
+            *size == metadata.len() && old_time.is_some_and(|old| old == modified)
+        });
+        if unchanged { return None; }
+        Some((modified, path))
+    }).collect();
+    changed.sort_by_key(|(modified, _)| *modified);
+    changed.pop().map(|(_, path)| path).ok_or_else(|| {
+        "Ludusavi reported success, but GameVault could not find a newly written .zip or .7z backup archive. No completed history entry was recorded.".into()
+    })
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path).map_err(|e| format!("Open backup archive for verification: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|e| format!("Read backup archive: {e}"))?;
+        if count == 0 { break; }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn record_failed(state: &State<'_, AppState>, id: &str, error: &str) {
+    if let Ok(db) = state.db.lock() {
+        let _ = db.execute("UPDATE backups SET status='failed', integrity_status='failed' WHERE id=?1", [id]);
+        let _ = db.execute(
+            "INSERT INTO activity_logs(event_type,message,status) VALUES ('backup_failed',?1,'error')",
+            [format!("Backup failed: {error}")],
+        );
+    }
 }
 
 #[tauri::command]
@@ -119,11 +209,96 @@ pub fn ludusavi_update_manifest(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn ludusavi_backup_game(app: AppHandle, title: String) -> Result<String, String> {
+pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: String) -> Result<String, String> {
     let title = title.trim();
     if title.is_empty() { return Err("Enter the exact game title shown by Ludusavi.".into()); }
     if title.len() > 200 { return Err("Game title is too long.".into()); }
-    let (config, backups) = dirs(&app)?;
-    write_config(&config, &backups, &read_roots(&config))?;
-    run_cli(&app, &["backup", "--api", "--force", "--no-cloud-sync", title])
+
+    let (config, backup_root) = dirs(&app)?;
+    let roots = read_roots(&config);
+    if roots.is_empty() { return Err("Add at least one game installation folder before backing up.".into()); }
+    write_config(&config, &backup_root, &roots)?;
+
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let backup_id = format!("gv-{}-{}", std::process::id(), now);
+    let game_id = format!("ludusavi:{}", title.to_lowercase());
+
+    {
+        let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        db.execute(
+            "INSERT INTO games(id,title,install_path,detection_source) VALUES (?1,?2,NULL,'Ludusavi') ON CONFLICT(id) DO UPDATE SET title=excluded.title, updated_at=datetime('now')",
+            rusqlite::params![game_id, title],
+        ).map_err(|e| format!("Register game in GameVault: {e}"))?;
+        db.execute(
+            "INSERT INTO backups(id,game_id,size_bytes,file_count,status,integrity_status) VALUES (?1,?2,0,0,'pending','pending')",
+            rusqlite::params![backup_id, game_id],
+        ).map_err(|e| format!("Create backup history entry: {e}"))?;
+        db.execute(
+            "INSERT INTO activity_logs(event_type,message,status) VALUES ('backup_started',?1,'info')",
+            [format!("Backup started: {title}")],
+        ).map_err(|e| format!("Record backup start: {e}"))?;
+    }
+
+    let before = archive_snapshot(&backup_root);
+    let started = SystemTime::now();
+    let result = run_cli(&app, &["backup", "--api", "--force", "--no-cloud-sync", title]);
+    let cli_output = match result {
+        Ok(output) => output,
+        Err(error) => { record_failed(&state, &backup_id, &error); return Err(error); }
+    };
+
+    let archive = match find_new_archive(&backup_root, &before) {
+        Ok(path) => path,
+        Err(error) => { record_failed(&state, &backup_id, &error); return Err(error); }
+    };
+    let metadata = fs::metadata(&archive).map_err(|e| format!("Read completed archive metadata: {e}"))?;
+    let digest = sha256_file(&archive)?;
+    let relative = archive.strip_prefix(&backup_root).unwrap_or(&archive).to_string_lossy().replace('\\', "/");
+    let size = metadata.len() as i64;
+    let file_name = archive.file_name().unwrap_or_default().to_string_lossy().to_string();
+
+    {
+        let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+        let tx = db.unchecked_transaction().map_err(|e| format!("Start backup completion transaction: {e}"))?;
+        tx.execute(
+            "UPDATE backups SET completed_at=datetime('now'),size_bytes=?1,file_count=1,status='completed',integrity_status='verified' WHERE id=?2",
+            rusqlite::params![size, backup_id],
+        ).map_err(|e| format!("Complete backup history record: {e}"))?;
+        tx.execute(
+            "INSERT INTO backup_files(backup_id,relative_path,size_bytes,sha256) VALUES (?1,?2,?3,?4)",
+            rusqlite::params![backup_id, relative, size, digest],
+        ).map_err(|e| format!("Save backup file metadata: {e}"))?;
+        tx.execute(
+            "INSERT INTO activity_logs(event_type,message,status) VALUES ('backup_completed',?1,'success')",
+            [format!("Backup completed: {title} ({})", file_name)],
+        ).map_err(|e| format!("Record backup completion: {e}"))?;
+        tx.commit().map_err(|e| format!("Commit backup history: {e}"))?;
+    }
+
+    let elapsed = started.elapsed().unwrap_or_default().as_secs();
+    Ok(format!("Backup completed and SHA-256 verified. Archive: {relative}\nSize: {} bytes\nSHA-256: {digest}\nElapsed: {elapsed}s\n\n{cli_output}", size))
+}
+
+#[tauri::command]
+pub fn get_backup_history(state: State<'_, AppState>) -> Result<Vec<BackupHistoryEntry>, String> {
+    let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+    let mut statement = db.prepare(
+        "SELECT b.id,g.title,b.created_at,b.completed_at,b.size_bytes,b.file_count,b.status,b.integrity_status,
+         (SELECT bf.relative_path FROM backup_files bf WHERE bf.backup_id=b.id ORDER BY bf.id LIMIT 1),
+         (SELECT bf.sha256 FROM backup_files bf WHERE bf.backup_id=b.id ORDER BY bf.id LIMIT 1)
+         FROM backups b JOIN games g ON g.id=b.game_id ORDER BY b.created_at DESC LIMIT 500"
+    ).map_err(|e| format!("Prepare backup history query: {e}"))?;
+    let rows = statement.query_map([], |row| Ok(BackupHistoryEntry {
+        id: row.get(0)?,
+        game_title: row.get(1)?,
+        created_at: row.get(2)?,
+        completed_at: row.get(3)?,
+        size_bytes: row.get(4)?,
+        file_count: row.get(5)?,
+        status: row.get(6)?,
+        integrity_status: row.get(7)?,
+        archive_path: row.get(8)?,
+        sha256: row.get(9)?,
+    })).map_err(|e| format!("Query backup history: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Read backup history: {e}"))
 }
