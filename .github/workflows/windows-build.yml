@@ -34,6 +34,18 @@ jobs:
           targets: x86_64-pc-windows-msvc
           components: rustfmt
 
+      - name: Download Ludusavi engine
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force src-tauri/resources | Out-Null
+          $archive = Join-Path $env:RUNNER_TEMP "ludusavi.zip"
+          Invoke-WebRequest -Uri "https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-win64.zip" -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath (Join-Path $env:RUNNER_TEMP "ludusavi") -Force
+          $exe = Get-ChildItem (Join-Path $env:RUNNER_TEMP "ludusavi") -Filter "ludusavi.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "ludusavi.exe was not found in the official release archive" }
+          Copy-Item $exe.FullName "src-tauri/resources/ludusavi.exe"
+          Get-FileHash "src-tauri/resources/ludusavi.exe" -Algorithm SHA256
+
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis --no-progress -y
