@@ -1,3 +1,5 @@
+mod game_detection;
+
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::sync::Mutex;
@@ -54,6 +56,36 @@ fn get_recent_activity(state: State<'_, AppState>) -> Result<Vec<ActivityEntry>,
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn scan_installed_games(state: State<'_, AppState>) -> Result<Vec<game_detection::DetectedGame>, String> {
+    let roots = game_detection::discover_scan_roots();
+    if roots.is_empty() {
+        return Err("Automatic game discovery is currently available on Windows only. Linux support is planned for Phase 2.".to_string());
+    }
+
+    let mut detected = Vec::new();
+    for (root, source) in roots {
+        detected.extend(game_detection::scan_root(&root, &source, 2));
+    }
+
+    let mut db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+    let tx = db.transaction().map_err(|e| format!("Start scan transaction: {e}"))?;
+    for game in &detected {
+        tx.execute(
+            "INSERT INTO games(id, title, install_path, executable_path, detection_source)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET title=excluded.title, executable_path=excluded.executable_path,
+             detection_source=excluded.detection_source, updated_at=datetime('now')",
+            params![game.install_path, game.title, game.install_path, game.executable_path, game.detection_source],
+        ).map_err(|e| format!("Save detected game: {e}"))?;
+    }
+    tx.execute("INSERT INTO activity_logs(event_type, message, status) VALUES ('game_scan', ?1, 'success')",
+        params![format!("Game scan completed: {} candidate(s) found", detected.len())])
+        .map_err(|e| format!("Record scan activity: {e}"))?;
+    tx.commit().map_err(|e| format!("Commit scan results: {e}"))?;
+    Ok(detected)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -63,7 +95,7 @@ pub fn run() {
             app.manage(AppState { db: Mutex::new(connection) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard_summary, get_recent_activity])
+        .invoke_handler(tauri::generate_handler![get_dashboard_summary, get_recent_activity, scan_installed_games])
         .run(tauri::generate_context!())
         .expect("error while running GameVault");
 }
