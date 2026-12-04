@@ -1,5 +1,7 @@
 mod game_detection;
 mod ludusavi;
+mod store;
+mod downloads;
 
 use rusqlite::{params, Connection};
 use serde::Serialize;
@@ -96,7 +98,8 @@ pub fn run() {
             app.manage(AppState { db: Mutex::new(connection) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard_summary, get_recent_activity, scan_installed_games, ludusavi::ludusavi_status, ludusavi::ludusavi_add_root, ludusavi::ludusavi_scan_preview, ludusavi::ludusavi_update_manifest, ludusavi::ludusavi_backup_game, ludusavi::get_backup_history, ludusavi::verify_backup_integrity])
+        .manage(downloads::DownloadManager::default())
+        .invoke_handler(tauri::generate_handler![get_dashboard_summary, get_recent_activity, scan_installed_games, store::open_store_window, downloads::start_download, downloads::list_downloads, ludusavi::ludusavi_status, ludusavi::ludusavi_add_root, ludusavi::ludusavi_scan_preview, ludusavi::ludusavi_update_manifest, ludusavi::ludusavi_backup_game, ludusavi::get_backup_history, ludusavi::verify_backup_integrity])
         .run(tauri::generate_context!())
         .expect("error while running GameVault");
 }
