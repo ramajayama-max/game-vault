@@ -44,6 +44,9 @@
 ### Store and downloads
 - [x] Native Store WebView window using platform Tauri engine (WebView2 on Windows, WebKitGTK on Linux)
 - [x] Configurable Store homepage and quick links for Steam, Epic, and GOG
+- [x] Browser address bar with HTTP/HTTPS navigation and automatic HTTPS for bare domains
+- [x] Browser back, forward, reload, and homepage controls
+- [x] Automatically open the configured homepage when entering the Browser section
 - [x] Isolated remote Store WebView without the main window's Tauri command capability
 - [x] Route browser-origin downloads into the GameVault Downloads folder and record completion
 - [x] Direct HTTP/HTTPS download manager with byte progress and status
