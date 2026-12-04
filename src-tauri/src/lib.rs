@@ -1,0 +1,84 @@
+use rusqlite::{params, Connection};
+use serde::Serialize;
+use std::sync::Mutex;
+use tauri::{Manager, State};
+
+struct AppState { db: Mutex<Connection> }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DashboardSummary { games_count: i64, backups_count: i64, storage_bytes: i64, recent_activity_count: i64 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ActivityEntry { id: i64, event_type: String, message: String, created_at: String, status: String }
+
+fn initialize_database(path: &std::path::Path) -> Result<Connection, String> {
+    let connection = Connection::open(path).map_err(|e| format!("Open database: {e}"))?;
+    connection.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("Enable foreign keys: {e}"))?;
+    connection.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')));
+         CREATE TABLE IF NOT EXISTS games (id TEXT PRIMARY KEY, title TEXT NOT NULL, install_path TEXT, executable_path TEXT, detection_source TEXT NOT NULL DEFAULT 'manual', created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+         CREATE TABLE IF NOT EXISTS save_locations (id TEXT PRIMARY KEY, game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE, path TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'custom', confidence TEXT NOT NULL DEFAULT 'unverified', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+         CREATE TABLE IF NOT EXISTS backup_destinations (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, destination_type TEXT NOT NULL, is_available INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+         CREATE TABLE IF NOT EXISTS backups (id TEXT PRIMARY KEY, game_id TEXT NOT NULL REFERENCES games(id), destination_id TEXT REFERENCES backup_destinations(id), created_at TEXT NOT NULL DEFAULT (datetime('now')), completed_at TEXT, size_bytes INTEGER NOT NULL DEFAULT 0, file_count INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, integrity_status TEXT NOT NULL DEFAULT 'pending');
+         CREATE TABLE IF NOT EXISTS backup_files (id INTEGER PRIMARY KEY AUTOINCREMENT, backup_id TEXT NOT NULL REFERENCES backups(id) ON DELETE CASCADE, relative_path TEXT NOT NULL, size_bytes INTEGER NOT NULL, sha256 TEXT);
+         CREATE TABLE IF NOT EXISTS restore_history (id TEXT PRIMARY KEY, backup_id TEXT NOT NULL REFERENCES backups(id), started_at TEXT NOT NULL DEFAULT (datetime('now')), completed_at TEXT, status TEXT NOT NULL, details TEXT);
+         CREATE TABLE IF NOT EXISTS activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, event_type TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'info', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+         CREATE TABLE IF NOT EXISTS application_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+         CREATE INDEX IF NOT EXISTS idx_save_locations_game_id ON save_locations(game_id);
+         CREATE INDEX IF NOT EXISTS idx_backups_game_id_created ON backups(game_id, created_at DESC);
+         CREATE INDEX IF NOT EXISTS idx_backup_files_backup_id ON backup_files(backup_id);
+         CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_logs(created_at DESC);
+         INSERT OR IGNORE INTO schema_migrations(version) VALUES (1);"
+    ).map_err(|e| format!("Initialize database schema: {e}"))?;
+    connection.execute("INSERT INTO activity_logs(event_type, message, status) VALUES (?1, ?2, ?3)", params!["application", "GameVault started", "success"]).map_err(|e| format!("Write startup activity: {e}"))?;
+    Ok(connection)
+}
+
+#[tauri::command]
+fn get_dashboard_summary(state: State<'_, AppState>) -> Result<DashboardSummary, String> {
+    let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+    let games_count = db.query_row("SELECT COUNT(*) FROM games", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let backups_count = db.query_row("SELECT COUNT(*) FROM backups WHERE status = 'completed'", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let storage_bytes = db.query_row("SELECT COALESCE(SUM(size_bytes), 0) FROM backups WHERE status = 'completed'", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let recent_activity_count = db.query_row("SELECT COUNT(*) FROM activity_logs", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    Ok(DashboardSummary { games_count, backups_count, storage_bytes, recent_activity_count })
+}
+
+#[tauri::command]
+fn get_recent_activity(state: State<'_, AppState>) -> Result<Vec<ActivityEntry>, String> {
+    let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
+    let mut statement = db.prepare("SELECT id, event_type, message, created_at, status FROM activity_logs ORDER BY id DESC LIMIT 12").map_err(|e| e.to_string())?;
+    let rows = statement.query_map([], |row| Ok(ActivityEntry { id: row.get(0)?, event_type: row.get(1)?, message: row.get(2)?, created_at: row.get(3)?, status: row.get(4)? })).map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let app_data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&app_data_dir)?;
+            let connection = initialize_database(&app_data_dir.join("gamevault.sqlite3")).map_err(std::io::Error::other)?;
+            app.manage(AppState { db: Mutex::new(connection) });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![get_dashboard_summary, get_recent_activity])
+        .run(tauri::generate_context!())
+        .expect("error while running GameVault");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn database_initializes_expected_tables() {
+        let path = std::env::temp_dir().join(format!("gamevault-test-{}.sqlite3", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let db = initialize_database(&path).expect("database should initialize");
+        let count: i64 = db.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('games','save_locations','backups','activity_logs')", [], |r| r.get(0)).unwrap();
+        assert_eq!(count, 4);
+        drop(db);
+        let _ = std::fs::remove_file(path);
+    }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "game-vault"
+version = "0.1.0"
+description = "Offline-first PC game save backup manager"
+authors = ["GameVault Contributors"]
+edition = "2021"
+
+[lib]
+name = "game_vault_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }

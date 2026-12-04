@@ -1,0 +1,58 @@
+# GameVault Development Roadmap
+
+## Phase 1 — Windows offline and standalone games
+
+### Foundation
+- [x] Tauri 2 + React + TypeScript + Rust scaffold
+- [x] SQLite initialization and initial schema
+- [x] Dashboard reads summary and recent activity
+- [x] Architecture and testing documentation
+- [ ] Dedicated migration runner
+- [ ] Installer icons and packaging polish
+
+### Game detection
+- [ ] Scan user-selected directories
+- [ ] Detect likely game executables and installation roots
+- [ ] Extract available executable metadata
+- [ ] Avoid duplicate and false-positive game records
+- [ ] Manual add, edit, exclude, and rescan
+
+### Save discovery
+- [ ] Review Ludusavi manifest format and license
+- [ ] Resolve Windows environment variables and manifest patterns
+- [ ] Support multiple locations and custom paths
+- [ ] Distinguish manifest matches from heuristic suggestions
+- [ ] Cache manifest for offline use
+
+### Backup engine
+- [ ] Safe staged backup operations
+- [ ] Preserve source-relative paths
+- [ ] Versioned backups
+- [ ] File metadata and SHA-256 hashes
+- [ ] Handle permission errors, changing files, and interruption
+- [ ] Progress and cancellation
+
+### Restore and storage
+- [ ] Integrity verification
+- [ ] Conflict preview and explicit overwrite confirmation
+- [ ] Safe restore staging and rollback strategy
+- [ ] Local destinations
+- [ ] Removable USB destination detection
+- [ ] Missing-drive handling and capacity reporting
+
+### Desktop integration
+- [ ] Functional game library and details
+- [ ] Backup manager and history
+- [ ] Restore manager
+- [ ] Storage manager
+- [ ] Searchable activity logs
+- [ ] Settings and first-run experience
+
+## Phase 2 — Official launchers
+Steam, GOG, Epic Games, and other launchers.
+
+## Future
+Linux and Steam Proton, cloud storage, synchronization, and gaming profiles.
+
+## Release gate
+Do not call Phase 1 complete until core local backup and restore workflows pass safe dummy-fixture tests and Windows compatibility is verified on Windows or CI. A Linux-only build is not proof of Windows runtime compatibility.
