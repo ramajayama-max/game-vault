@@ -155,6 +155,16 @@ fn sha256_file(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+fn record_skipped(state: &State<'_, AppState>, id: &str, message: &str) {
+    if let Ok(db) = state.db.lock() {
+        let _ = db.execute("UPDATE backups SET status='skipped', integrity_status='not_applicable' WHERE id=?1", [id]);
+        let _ = db.execute(
+            "INSERT INTO activity_logs(event_type,message,status) VALUES ('backup_skipped',?1,'info')",
+            [message],
+        );
+    }
+}
+
 fn record_failed(state: &State<'_, AppState>, id: &str, error: &str) {
     if let Ok(db) = state.db.lock() {
         let _ = db.execute("UPDATE backups SET status='failed', integrity_status='failed' WHERE id=?1", [id]);
@@ -241,7 +251,7 @@ pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: S
 
     let before = archive_snapshot(&backup_root);
     let started = SystemTime::now();
-    let result = run_cli(&app, &["backup", "--api", "--force", "--no-cloud-sync", title]);
+    let result = run_cli(&app, &["backup", "--api", "--force", "--no-cloud-sync", "--full-limit", "10", "--differential-limit", "5", title]);
     let cli_output = match result {
         Ok(output) => output,
         Err(error) => { record_failed(&state, &backup_id, &error); return Err(error); }
@@ -249,10 +259,27 @@ pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: S
 
     let archive = match find_new_archive(&backup_root, &before) {
         Ok(path) => path,
-        Err(error) => { record_failed(&state, &backup_id, &error); return Err(error); }
+        Err(error) => {
+            let message = format!("No new backup version was created for {title}. The save data may be unchanged or no supported save data was found. {error}");
+            record_skipped(&state, &backup_id, &message);
+            return Ok(format!("{message}\n\n{cli_output}"));
+        }
     };
-    let metadata = fs::metadata(&archive).map_err(|e| format!("Read completed archive metadata: {e}"))?;
-    let digest = sha256_file(&archive)?;
+    let metadata = match fs::metadata(&archive) {
+        Ok(value) => value,
+        Err(error) => {
+            let message = format!("Read completed archive metadata: {error}");
+            record_failed(&state, &backup_id, &message);
+            return Err(message);
+        }
+    };
+    let digest = match sha256_file(&archive) {
+        Ok(value) => value,
+        Err(error) => {
+            record_failed(&state, &backup_id, &error);
+            return Err(error);
+        }
+    };
     let relative = archive.strip_prefix(&backup_root).unwrap_or(&archive).to_string_lossy().replace('\\', "/");
     let size = metadata.len() as i64;
     let file_name = archive.file_name().unwrap_or_default().to_string_lossy().to_string();
