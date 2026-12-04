@@ -207,8 +207,12 @@ pub(crate) fn finish_browser_download(
     success: bool,
 ) {
     let items = app.state::<DownloadManager>().items.clone();
-    if let Ok(mut items) = items.lock() {
-        if let Some(item) = items
+    {
+        let mut list = match items.lock() {
+            Ok(list) => list,
+            Err(_) => return,
+        };
+        if let Some(item) = list
             .iter_mut()
             .find(|item| item.url == url.as_str() && item.status == "downloading")
         {
