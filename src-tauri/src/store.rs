@@ -56,7 +56,7 @@ pub async fn open_store_window(
             DownloadEvent::Requested { url, destination } => {
                 match crate::downloads::prepare_browser_download(&download_app, &url) {
                     Ok(path) => {
-                        *destination = Some(path);
+                        *destination = path;
                         true
                     }
                     Err(_) => false,
