@@ -181,10 +181,11 @@ pub(crate) fn prepare_browser_download(
     let path = dir.join(format!("{id}-{safe}"));
 
     let items = app.state::<DownloadManager>().items.clone();
-    items
-        .lock()
-        .map_err(|_| "Download manager lock failed".to_string())?
-        .push(DownloadItem {
+    {
+        let mut list = items
+            .lock()
+            .map_err(|_| "Download manager lock failed".to_string())?;
+        list.push(DownloadItem {
             id,
             url: url.to_string(),
             file_name: safe,
@@ -194,6 +195,7 @@ pub(crate) fn prepare_browser_download(
             status: "downloading".into(),
             error: None,
         });
+    }
 
     Ok(path)
 }
