@@ -6,6 +6,8 @@ GameVault is an offline-first desktop application for managing PC game saves and
 
 ## Current status
 
+The Store workspace now opens websites in a dedicated native Tauri WebView window. Windows uses WebView2 and Linux uses WebKitGTK. Downloads initiated inside the Store WebView are routed into `Downloads/GameVault` and appear in the GameVault Downloads screen. Direct HTTP/HTTPS URLs can also be submitted to the download manager for byte-level progress tracking. The embedded-browser download callback reports requested/completed state; detailed live progress for browser-origin downloads is not exposed by Tauri's current callback.
+
 This repository integrates the official Ludusavi Windows CLI and manifest for offline/standalone game installations, including repacks such as FitGirl and DODI. Users can add game installation roots, preview save discovery, and create local backups.
 
 GameVault now records each completed backup in SQLite with its game, version order, timestamp, archive path, size, and SHA-256 digest. The Backup History screen can re-check archive integrity. Ludusavi retention is configured for 10 full backups and 5 differential backups per full backup; GameVault marks history records as pruned when Ludusavi removes an old archive. Restore/conflict handling, richer save-location cards, USB destinations, and full Windows runtime QA remain in progress.
