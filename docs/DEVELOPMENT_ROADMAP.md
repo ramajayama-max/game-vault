@@ -27,8 +27,9 @@
 ### Backup engine
 - [ ] Safe staged backup operations
 - [ ] Preserve source-relative paths
-- [ ] Versioned backups
-- [ ] File metadata and SHA-256 hashes
+- [x] Versioned backups through Ludusavi retention (10 full, 5 differential)
+- [x] Native SQLite backup history with archive path, timestamp, size, and file count
+- [x] SHA-256 digest storage and on-demand archive verification
 - [ ] Handle permission errors, changing files, and interruption
 - [ ] Progress and cancellation
 
@@ -42,7 +43,7 @@
 
 ### Desktop integration
 - [ ] Functional game library and details
-- [ ] Backup manager and history
+- [x] Native backup history screen and per-version integrity status
 - [ ] Restore manager
 - [ ] Storage manager
 - [ ] Searchable activity logs
