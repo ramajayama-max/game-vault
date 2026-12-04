@@ -63,6 +63,16 @@
 Steam, GOG, Epic Games, and other launchers.
 
 ## Future
+
+### General-purpose BitTorrent downloads
+- [ ] Support opening and downloading from `.torrent` files and magnet links in the Download Manager
+- [ ] Evaluate and select a maintained BitTorrent engine with a suitable Rust integration
+- [ ] Display torrent progress, download/upload speeds, ETA, peers, and seeders
+- [ ] Support pause, resume, remove, and destination selection
+- [ ] Add configurable bandwidth limits and seeding controls
+- [ ] Integrate torrent tasks, status, and history alongside regular HTTP/HTTPS downloads
+- [ ] Keep the feature protocol-focused and user-directed; users are responsible for ensuring they have the rights to download and share the content
+
 Linux and Steam Proton, cloud storage, synchronization, and gaming profiles.
 
 ## Release gate
