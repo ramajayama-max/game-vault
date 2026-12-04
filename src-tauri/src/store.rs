@@ -32,3 +32,23 @@ pub async fn open_store_window(app: AppHandle, url: String) -> Result<(), String
         })
         .build().map(|_| ()).map_err(|e| format!("Open Store window: {e}"))
 }
+
+fn store_window(app: &AppHandle) -> Result<tauri::webview::WebviewWindow, String> {
+    app.get_webview_window("store")
+        .ok_or_else(|| "The GameVault browser window is not open yet. Open the Browser tab first.".to_string())
+}
+
+#[tauri::command]
+pub fn store_go_back(app: AppHandle) -> Result<(), String> {
+    store_window(&app)?.go_back().map_err(|e| format!("Browser back: {e}"))
+}
+
+#[tauri::command]
+pub fn store_go_forward(app: AppHandle) -> Result<(), String> {
+    store_window(&app)?.go_forward().map_err(|e| format!("Browser forward: {e}"))
+}
+
+#[tauri::command]
+pub fn store_reload(app: AppHandle) -> Result<(), String> {
+    store_window(&app)?.reload().map_err(|e| format!("Browser reload: {e}"))
+}
