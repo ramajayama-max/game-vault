@@ -6,3 +6,6 @@
 .store-panel{gap:13px}
 .store-panel .muted{max-width:900px}
 @media(max-width:640px){.browser-toolbar{display:grid;grid-template-columns:36px 36px 36px 1fr 42px 36px}.browser-toolbar input{min-width:0;width:100%}}
+
+.browser-webview-host{width:100%;height:clamp(420px,58vh,760px);min-height:360px;overflow:hidden;border:1px solid #393947;border-radius:10px;background:#11131a;}
+.store-panel{min-width:0;}

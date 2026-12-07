@@ -42,15 +42,15 @@
 - [ ] Missing-drive handling and capacity reporting
 
 ### Store and downloads
-- [x] Native Store WebView window using platform Tauri engine (WebView2 on Windows, WebKitGTK on Linux)
+- [x] Embedded child WebView inside the main GameVault window using the platform Tauri engine (WebView2 on Windows, WebKitGTK on Linux)
 - [x] Configurable Store homepage and quick links for Steam, Epic, and GOG
 - [x] Browser address bar with HTTP/HTTPS navigation and automatic HTTPS for bare domains
 - [x] Browser back, forward, reload, and homepage controls
 - [x] Automatically open the configured homepage when entering the Browser section
-- [x] Isolated remote Store WebView without the main window's Tauri command capability
+- [x] Isolated remote child WebView without GameVault's privileged application commands
 - [x] Route browser-origin downloads into the GameVault Downloads folder and record completion
 - [x] Direct HTTP/HTTPS download manager with byte progress and status
-- [ ] Inline child-WebView embedded inside the main React layout (current Store opens in a dedicated GameVault window)
+- [x] Inline child-WebView embedded inside the main React layout with layout-aware positioning and resize handling
 - [ ] Browser-origin download byte progress, pause/resume, and cancellation
 - [ ] Persistent download history across app restarts
 
