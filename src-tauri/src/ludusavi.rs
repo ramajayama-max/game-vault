@@ -4,6 +4,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::Command,
+    sync::{Mutex, MutexGuard},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -14,6 +15,17 @@ use tauri::{AppHandle, Manager, State};
 use crate::AppState;
 
 const MANIFEST_URL: &str = "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml";
+
+// Ludusavi shares one config file and backup directory across commands. Serialize
+// every operation that reads or mutates those resources so concurrent UI calls
+// cannot associate one game's archive with another game's history entry.
+static LUDUSAVI_OPERATION_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_ludusavi_operations() -> Result<MutexGuard<'static, ()>, String> {
+    LUDUSAVI_OPERATION_LOCK
+        .lock()
+        .map_err(|_| "Ludusavi operation lock poisoned".to_string())
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -210,6 +222,7 @@ fn record_failed(state: &State<'_, AppState>, id: &str, error: &str) {
 
 #[tauri::command]
 pub fn ludusavi_status(app: AppHandle) -> Result<LudusaviStatus, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let exe = executable(&app)?;
     let (config, backups) = dirs(&app)?;
     let roots = read_roots(&config);
@@ -221,6 +234,7 @@ pub fn ludusavi_status(app: AppHandle) -> Result<LudusaviStatus, String> {
 
 #[tauri::command]
 pub fn ludusavi_add_root(app: AppHandle, path: String) -> Result<Vec<String>, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let candidate = PathBuf::from(path.trim());
     if !candidate.is_dir() { return Err("That folder does not exist or cannot be accessed.".into()); }
     let canonical = candidate.canonicalize().map_err(|e| format!("Resolve folder: {e}"))?;
@@ -235,6 +249,7 @@ pub fn ludusavi_add_root(app: AppHandle, path: String) -> Result<Vec<String>, St
 
 #[tauri::command]
 pub fn ludusavi_scan_preview(app: AppHandle) -> Result<String, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let (config, backups) = dirs(&app)?;
     let roots = read_roots(&config);
     if roots.is_empty() {
@@ -246,6 +261,7 @@ pub fn ludusavi_scan_preview(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub fn ludusavi_update_manifest(app: AppHandle) -> Result<String, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let (config, backups) = dirs(&app)?;
     write_config(&config, &backups, &read_roots(&config))?;
     run_cli(&app, &["manifest", "update"])
@@ -253,6 +269,7 @@ pub fn ludusavi_update_manifest(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: String) -> Result<String, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let title = title.trim();
     if title.is_empty() { return Err("Enter the exact game title shown by Ludusavi.".into()); }
     if title.len() > 200 { return Err("Game title is too long.".into()); }
@@ -341,6 +358,7 @@ pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: S
 
 #[tauri::command]
 pub fn get_backup_history(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<BackupHistoryEntry>, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let (_, backup_root) = dirs(&app)?;
     let paths: Vec<(String, String)> = {
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
@@ -380,6 +398,7 @@ pub fn get_backup_history(app: AppHandle, state: State<'_, AppState>) -> Result<
 
 #[tauri::command]
 pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backup_id: String) -> Result<bool, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let relative: String = {
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
         db.query_row(
