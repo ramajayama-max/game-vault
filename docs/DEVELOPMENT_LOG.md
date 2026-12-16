@@ -19,4 +19,6 @@
 - Frontend build/type check and Rust formatting completed successfully. Run #60 was later cancelled during Rust tests; Windows-target check and NSIS packaging were skipped.
 - Added a second hardening pass: canonicalize the backup root and reject traversed directories resolving outside it, covering Windows junction/reparse-point cases.
 - Added a process-wide mutex around Ludusavi configuration, backup, history and verification commands to prevent concurrent commands racing over the shared backup directory.
-- Latest code commit `77b29b8804fce0eee1ab8aa454aab71a2261d89e` is under Windows Actions run #75 (ID `49855089550`); validation is still in progress.
+- Added canonical archive path resolution for history and integrity checks, with regression tests for parent traversal and symlink escapes.
+- Pinned and enforced the Ludusavi v0.31.0 archive SHA-256 in Windows CI before extraction; checksum sourced from ScoopInstaller/Extras.
+- Latest code commit `97515615d8161800e0e1f02302ac4b90c18ae821` adds the CI checksum check. Fresh CI validation is pending.
