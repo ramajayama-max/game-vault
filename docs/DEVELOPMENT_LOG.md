@@ -15,5 +15,6 @@
 ### Validation
 - Source-level review performed.
 - Attempted to clone the working branch for local testing; network DNS resolution for github.com was unavailable.
-- GitHub Actions run/status lookup returned no runs/statuses for the new PR head at the time of writing.
-- No automated test or platform build is claimed as passing.
+- Initial PR-event lookup returned no run; later the push-triggered Windows workflow run #60 (ID `49854017315`) was observed in progress.
+- Frontend build/type check and Rust formatting completed successfully. Rust tests were still running; Windows-target check and NSIS packaging were pending.
+- No Rust test result or installer result is claimed as passing.
