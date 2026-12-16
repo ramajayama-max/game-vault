@@ -460,9 +460,9 @@ mod tests {
         fs::write(root.join("inside.zip"), b"inside").unwrap();
         fs::write(&outside, b"outside").unwrap();
 
+        let outside_relative = format!("../gamevault-outside-{unique}.zip");
         assert!(resolve_backup_archive(&root, "inside.zip").is_ok());
-        assert!(resolve_backup_archive(&root, "../".to_owned().as_str()).is_err());
-        assert!(resolve_backup_archive(&root, "../".to_owned().as_str()).is_err());
+        assert!(resolve_backup_archive(&root, &outside_relative).is_err());
 
         fs::remove_dir_all(root).unwrap();
         fs::remove_file(outside).unwrap();
@@ -484,6 +484,7 @@ mod tests {
 
         let snapshot = archive_snapshot(&root);
         assert!(snapshot.is_empty(), "archive discovery must not follow directory symlinks");
+        assert!(resolve_backup_archive(&root, "linked-outside/external.zip").is_err());
 
         fs::remove_dir_all(root).unwrap();
         fs::remove_dir_all(outside).unwrap();
