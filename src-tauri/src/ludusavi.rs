@@ -106,6 +106,9 @@ fn collect_archives(root: &Path, found: &mut Vec<PathBuf>) {
     // Ludusavi owns this directory, but it can still contain filesystem links.
     // Never recurse through symlinked directories: doing so can escape the
     // backup root or create cycles (for example, a link back to an ancestor).
+    let Ok(root_canonical) = root.canonicalize() else {
+        return;
+    };
     let mut pending = vec![root.to_path_buf()];
     let mut visited = HashSet::new();
 
@@ -113,7 +116,9 @@ fn collect_archives(root: &Path, found: &mut Vec<PathBuf>) {
         let Ok(canonical) = directory.canonicalize() else {
             continue;
         };
-        if !visited.insert(canonical) {
+        // Also reject Windows junctions or other reparse points that may not
+        // be reported as ordinary symlinks by DirEntry::file_type().
+        if !canonical.starts_with(&root_canonical) || !visited.insert(canonical) {
             continue;
         }
 
