@@ -62,11 +62,12 @@ Tauri's multi-WebView API currently requires the `unstable` Cargo feature in thi
 
 - Original game files should be read only during discovery and backup.
 - Backup archives must be staged and verified before being reported as completed; interruption recovery still needs further work.
+- Ludusavi operations are serialized because they share one config file and backup directory. Archive paths are canonicalized and checked against the backup root before history reconciliation or hashing.
 - Restore must preview conflicts and require explicit confirmation before replacing existing files.
 - Removable storage must never silently fall back to another destination.
 - Remote browser content must remain isolated from privileged GameVault commands.
 - Downloads need bounded size/time, cancellation, durable task history, and redirect/network policy before production use.
-- The bundled Ludusavi release needs checksum or signature verification in CI.
+- CI verifies the pinned SHA-256 of the Ludusavi v0.31.0 archive before extraction. The checksum pin must be refreshed and independently checked whenever the bundled version changes.
 - See [Security Review](SECURITY_REVIEW.md), [Project Status](PROJECT_STATUS.md), and [Next Session](NEXT_SESSION.md).
 
 ## Current release classification
