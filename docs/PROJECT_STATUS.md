@@ -27,8 +27,10 @@
 
 - Archive discovery now uses iterative traversal, skips symlink entries, and tracks canonical directories to avoid symlink traversal and cycles.
 - Added a Unix regression test for symlinked directory escape/cycles.
+- Added canonical-root containment checks to reject directory targets outside the backup root, including Windows junction/reparse-point cases.
+- Serialized Ludusavi config, backup, history and verification operations behind a process-wide mutex to prevent concurrent operations racing over the shared config/archive snapshot.
 - Added a draft PR targeting the existing embedded-browser feature branch; nothing was merged to `main`.
 
 ## Verification boundary
 
-GitHub Actions run #60 (run ID `49854017315`, commit `8e860801c9ee84798b49dcff9243936517884950`) was cancelled while the Rust test step was running. Frontend dependency installation, TypeScript/frontend build, and Rust formatting completed successfully. Rust tests did not finish; the Windows-target check and NSIS installer build were skipped. The later root-boundary hardening commit `5cbea127d41613b2d5df2773ee7b8c1a36dbf094` has not yet received a new CI result. A local clone attempt failed because this environment could not resolve `github.com`; Linux runtime validation has not been performed.
+GitHub Actions run #75 (run ID `49855089550`, commit `77b29b8804fce0eee1ab8aa454aab71a2261d89e`) is in progress on the latest code. Earlier run #60 was cancelled during tests; its frontend build and Rust formatting had completed, but its Rust tests did not finish. A local clone attempt failed because this environment could not resolve `github.com`; Linux runtime validation has not been performed.
