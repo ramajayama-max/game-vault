@@ -31,4 +31,4 @@
 
 ## Verification boundary
 
-GitHub Actions run #60 (run ID `49854017315`, commit `8e860801c9ee84798b49dcff9243936517884950`) is in progress. The following steps completed successfully: frontend dependency installation, TypeScript/frontend build, and Rust formatting. Rust tests are still running; the Windows-target check and NSIS installer build are pending. No Rust test result or installer result is claimed yet. A local clone attempt failed because this environment could not resolve `github.com`; Linux runtime validation has not been performed.
+GitHub Actions run #60 (run ID `49854017315`, commit `8e860801c9ee84798b49dcff9243936517884950`) was cancelled while the Rust test step was running. Frontend dependency installation, TypeScript/frontend build, and Rust formatting completed successfully. Rust tests did not finish; the Windows-target check and NSIS installer build were skipped. The later root-boundary hardening commit `5cbea127d41613b2d5df2773ee7b8c1a36dbf094` has not yet received a new CI result. A local clone attempt failed because this environment could not resolve `github.com`; Linux runtime validation has not been performed.
