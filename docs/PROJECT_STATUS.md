@@ -26,11 +26,13 @@
 ## Working-session change
 
 - Archive discovery now uses iterative traversal, skips symlink entries, and tracks canonical directories to avoid symlink traversal and cycles.
-- Added a Unix regression test for symlinked directory escape/cycles.
-- Added canonical-root containment checks to reject directory targets outside the backup root, including Windows junction/reparse-point cases.
+- Added regression tests for parent-directory traversal and Unix symlink escape/cycles.
+- Added canonical-root containment checks to reject archive targets outside the backup root, including Windows junction/reparse-point cases.
 - Serialized Ludusavi config, backup, history and verification operations behind a process-wide mutex to prevent concurrent operations racing over the shared config/archive snapshot.
+- Added canonical archive resolution to both backup-history reconciliation and integrity verification.
+- CI now verifies the pinned SHA-256 of the Ludusavi v0.31.0 release archive before extraction.
 - Added a draft PR targeting the existing embedded-browser feature branch; nothing was merged to `main`.
 
 ## Verification boundary
 
-GitHub Actions run #75 (run ID `49855089550`, commit `77b29b8804fce0eee1ab8aa454aab71a2261d89e`) is in progress on the latest code. Earlier run #60 was cancelled during tests; its frontend build and Rust formatting had completed, but its Rust tests did not finish. A local clone attempt failed because this environment could not resolve `github.com`; Linux runtime validation has not been performed.
+Earlier Windows Actions runs #60 and #75 were cancelled by subsequent pushes before completing Rust tests. Frontend build/type check and Rust formatting completed in run #60, but no Rust test result was produced. The latest code commit `97515615d8161800e0e1f02302ac4b90c18ae821` adds pinned Ludusavi archive checksum verification; a fresh CI result is pending. Local clone failed because this environment could not resolve `github.com`, and no local Rust compiler is installed.
