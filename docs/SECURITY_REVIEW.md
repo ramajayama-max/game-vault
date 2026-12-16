@@ -11,7 +11,8 @@
 - User-added game roots are canonicalized before persistence.
 - Backup integrity verification canonicalizes the archive path and checks that it remains under the canonical backup root.
 - SQLite statements use parameter binding for user-supplied values.
-- The mission change makes archive discovery skip symlinks and avoid recursive directory cycles.
+- The mission change makes archive discovery skip symlinks, avoid recursive directory cycles, and enforce canonical containment under the backup root (including junction/reparse-point targets).
+- Ludusavi configuration, backup, history, and integrity operations are serialized behind a process-wide mutex to prevent application-side concurrent backup/config races.
 
 ## Findings / remaining work
 
