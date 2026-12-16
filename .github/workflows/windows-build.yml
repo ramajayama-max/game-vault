@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, feature/embedded-browser-main-window, work/mission-hardening]
   pull_request:
-    branches: [main, feature/ludusavi-offline-repack-support]
+    branches: [main, feature/ludusavi-offline-repack-support, feature/embedded-browser-main-window]
   workflow_dispatch:
 
 permissions:
