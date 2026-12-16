@@ -18,4 +18,5 @@
 - Initial PR-event lookup returned no run; later the push-triggered Windows workflow run #60 (ID `49854017315`) was observed in progress.
 - Frontend build/type check and Rust formatting completed successfully. Run #60 was later cancelled during Rust tests; Windows-target check and NSIS packaging were skipped.
 - Added a second hardening pass: canonicalize the backup root and reject traversed directories resolving outside it, covering Windows junction/reparse-point cases.
-- Latest code commit `5cbea127d41613b2d5df2773ee7b8c1a36dbf094` has no verified CI run yet.
+- Added a process-wide mutex around Ludusavi configuration, backup, history and verification commands to prevent concurrent commands racing over the shared backup directory.
+- Latest code commit `77b29b8804fce0eee1ab8aa454aab71a2261d89e` is under Windows Actions run #75 (ID `49855089550`); validation is still in progress.
