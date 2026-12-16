@@ -31,4 +31,4 @@
 
 ## Verification boundary
 
-No Rust, frontend, Windows, or Linux test was executed in this environment. GitHub Actions status was not returned for the new draft PR at the time of this update. Do not treat the new test as passing until it is executed.
+GitHub Actions run #60 (run ID `49854017315`, commit `8e860801c9ee84798b49dcff9243936517884950`) is in progress. The following steps completed successfully: frontend dependency installation, TypeScript/frontend build, and Rust formatting. Rust tests are still running; the Windows-target check and NSIS installer build are pending. No Rust test result or installer result is claimed yet. A local clone attempt failed because this environment could not resolve `github.com`; Linux runtime validation has not been performed.
