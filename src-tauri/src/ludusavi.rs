@@ -1,9 +1,10 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::Read,
     path::{Path, PathBuf},
     process::Command,
+    sync::{Mutex, MutexGuard},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -14,6 +15,17 @@ use tauri::{AppHandle, Manager, State};
 use crate::AppState;
 
 const MANIFEST_URL: &str = "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml";
+
+// Ludusavi shares one config file and backup directory across commands. Serialize
+// every operation that reads or mutates those resources so concurrent UI calls
+// cannot associate one game's archive with another game's history entry.
+static LUDUSAVI_OPERATION_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_ludusavi_operations() -> Result<MutexGuard<'static, ()>, String> {
+    LUDUSAVI_OPERATION_LOCK
+        .lock()
+        .map_err(|_| "Ludusavi operation lock poisoned".to_string())
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,15 +115,48 @@ fn run_cli(app: &AppHandle, args: &[&str]) -> Result<String, String> {
 }
 
 fn collect_archives(root: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(root) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_archives(&path, found);
-        } else if path.extension().is_some_and(|ext| {
-            ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("7z")
-        }) {
-            found.push(path);
+    // Ludusavi owns this directory, but it can still contain filesystem links.
+    // Never recurse through symlinked directories: doing so can escape the
+    // backup root or create cycles (for example, a link back to an ancestor).
+    let Ok(root_canonical) = root.canonicalize() else {
+        return;
+    };
+    let mut pending = vec![root.to_path_buf()];
+    let mut visited = HashSet::new();
+
+    while let Some(directory) = pending.pop() {
+        let Ok(canonical) = directory.canonicalize() else {
+            continue;
+        };
+        // Also reject Windows junctions or other reparse points that may not
+        // be reported as ordinary symlinks by DirEntry::file_type().
+        if !canonical.starts_with(&root_canonical) || !visited.insert(canonical) {
+            continue;
+        }
+
+        let Ok(entries) = fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+
+            // file_type() describes the directory entry itself and therefore
+            // lets us reject symlinks without following their targets.
+            if file_type.is_symlink() {
+                continue;
+            }
+            if file_type.is_dir() {
+                pending.push(path);
+            } else if file_type.is_file()
+                && path.extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("7z")
+                })
+            {
+                found.push(path);
+            }
         }
     }
 }
@@ -155,6 +200,23 @@ fn sha256_file(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+fn resolve_backup_archive(backup_root: &Path, relative: &str) -> Result<PathBuf, String> {
+    let root = backup_root
+        .canonicalize()
+        .map_err(|e| format!("Resolve backup folder: {e}"))?;
+    let archive = backup_root
+        .join(relative)
+        .canonicalize()
+        .map_err(|e| format!("Backup archive is missing: {e}"))?;
+    if !archive.starts_with(&root) {
+        return Err("Backup archive path is outside the GameVault backup folder.".into());
+    }
+    if !archive.is_file() {
+        return Err("Backup archive path does not reference a file.".into());
+    }
+    Ok(archive)
+}
+
 fn record_skipped(state: &State<'_, AppState>, id: &str, message: &str) {
     if let Ok(db) = state.db.lock() {
         let _ = db.execute("UPDATE backups SET status='skipped', integrity_status='not_applicable' WHERE id=?1", [id]);
@@ -177,6 +239,7 @@ fn record_failed(state: &State<'_, AppState>, id: &str, error: &str) {
 
 #[tauri::command]
 pub fn ludusavi_status(app: AppHandle) -> Result<LudusaviStatus, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let exe = executable(&app)?;
     let (config, backups) = dirs(&app)?;
     let roots = read_roots(&config);
@@ -188,6 +251,7 @@ pub fn ludusavi_status(app: AppHandle) -> Result<LudusaviStatus, String> {
 
 #[tauri::command]
 pub fn ludusavi_add_root(app: AppHandle, path: String) -> Result<Vec<String>, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let candidate = PathBuf::from(path.trim());
     if !candidate.is_dir() { return Err("That folder does not exist or cannot be accessed.".into()); }
     let canonical = candidate.canonicalize().map_err(|e| format!("Resolve folder: {e}"))?;
@@ -202,6 +266,7 @@ pub fn ludusavi_add_root(app: AppHandle, path: String) -> Result<Vec<String>, St
 
 #[tauri::command]
 pub fn ludusavi_scan_preview(app: AppHandle) -> Result<String, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let (config, backups) = dirs(&app)?;
     let roots = read_roots(&config);
     if roots.is_empty() {
@@ -213,6 +278,7 @@ pub fn ludusavi_scan_preview(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub fn ludusavi_update_manifest(app: AppHandle) -> Result<String, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let (config, backups) = dirs(&app)?;
     write_config(&config, &backups, &read_roots(&config))?;
     run_cli(&app, &["manifest", "update"])
@@ -220,6 +286,7 @@ pub fn ludusavi_update_manifest(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: String) -> Result<String, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let title = title.trim();
     if title.is_empty() { return Err("Enter the exact game title shown by Ludusavi.".into()); }
     if title.len() > 200 { return Err("Game title is too long.".into()); }
@@ -308,6 +375,7 @@ pub fn ludusavi_backup_game(app: AppHandle, state: State<'_, AppState>, title: S
 
 #[tauri::command]
 pub fn get_backup_history(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<BackupHistoryEntry>, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let (_, backup_root) = dirs(&app)?;
     let paths: Vec<(String, String)> = {
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
@@ -318,7 +386,7 @@ pub fn get_backup_history(app: AppHandle, state: State<'_, AppState>) -> Result<
     {
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
         for (id, relative) in paths {
-            if !backup_root.join(relative).is_file() {
+            if resolve_backup_archive(&backup_root, &relative).is_err() {
                 db.execute("UPDATE backups SET status='pruned',integrity_status='missing' WHERE id=?1", [&id]).map_err(|e| e.to_string())?;
             }
         }
@@ -347,6 +415,7 @@ pub fn get_backup_history(app: AppHandle, state: State<'_, AppState>) -> Result<
 
 #[tauri::command]
 pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backup_id: String) -> Result<bool, String> {
+    let _operation_guard = lock_ludusavi_operations()?;
     let relative: String = {
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
         db.query_row(
@@ -356,12 +425,7 @@ pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backu
         ).map_err(|e| format!("Find backup archive: {e}"))?
     };
     let (_, backup_root) = dirs(&app)?;
-    let root = backup_root.canonicalize().map_err(|e| format!("Resolve backup folder: {e}"))?;
-    let candidate = backup_root.join(&relative);
-    let archive = candidate.canonicalize().map_err(|e| format!("Backup archive is missing: {e}"))?;
-    if !archive.starts_with(&root) {
-        return Err("Backup archive path is outside the GameVault backup folder.".into());
-    }
+    let archive = resolve_backup_archive(&backup_root, &relative)?;
     let expected: String = {
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
         db.query_row("SELECT sha256 FROM backup_files WHERE backup_id=?1 ORDER BY id LIMIT 1", [&backup_id], |row| row.get(0))
@@ -386,6 +450,45 @@ pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backu
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn backup_archive_resolution_rejects_parent_traversal() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gamevault-backup-root-{unique}"));
+        let outside = std::env::temp_dir().join(format!("gamevault-outside-{unique}.zip"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("inside.zip"), b"inside").unwrap();
+        fs::write(&outside, b"outside").unwrap();
+
+        let outside_relative = format!("../gamevault-outside-{unique}.zip");
+        assert!(resolve_backup_archive(&root, "inside.zip").is_ok());
+        assert!(resolve_backup_archive(&root, &outside_relative).is_err());
+
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_file(outside).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn archive_snapshot_does_not_follow_symlinked_directories() {
+        use std::os::unix::fs::symlink;
+
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gamevault-archive-links-{unique}"));
+        let outside = std::env::temp_dir().join(format!("gamevault-archive-outside-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("external.zip"), b"outside").unwrap();
+        symlink(&outside, root.join("linked-outside")).unwrap();
+        symlink(&root, outside.join("cycle-to-root")).unwrap();
+
+        let snapshot = archive_snapshot(&root);
+        assert!(snapshot.is_empty(), "archive discovery must not follow directory symlinks");
+        assert!(resolve_backup_archive(&root, "linked-outside/external.zip").is_err());
+
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(outside).unwrap();
+    }
 
     #[test]
     fn sha256_file_matches_known_digest() {

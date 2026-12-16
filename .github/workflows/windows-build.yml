@@ -3,9 +3,9 @@ name: Windows build
 
 on:
   push:
-    branches: [main, feature/embedded-browser-main-window]
+    branches: [main, feature/embedded-browser-main-window, work/mission-hardening]
   pull_request:
-    branches: [main, feature/ludusavi-offline-repack-support]
+    branches: [main, feature/ludusavi-offline-repack-support, feature/embedded-browser-main-window]
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-          components: rustfmt
+          components: rustfmt, clippy
 
       - name: Download Ludusavi engine
         shell: pwsh
@@ -41,6 +41,12 @@ jobs:
           New-Item -ItemType Directory -Force src-tauri/resources | Out-Null
           $archive = Join-Path $env:RUNNER_TEMP "ludusavi.zip"
           Invoke-WebRequest -Uri "https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-win64.zip" -OutFile $archive
+          # Pinned SHA-256 from the ScoopInstaller/Extras v0.31.0 package manifest.
+          $expectedArchiveHash = "f47a8ad8c708f01d2eb124704973beffab205e292f5287a10fc4a101f8d68706"
+          $actualArchiveHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualArchiveHash -ne $expectedArchiveHash) {
+            throw "Ludusavi release archive SHA-256 mismatch: expected $expectedArchiveHash, got $actualArchiveHash"
+          }
           Expand-Archive -Path $archive -DestinationPath (Join-Path $env:RUNNER_TEMP "ludusavi") -Force
           $exe = Get-ChildItem (Join-Path $env:RUNNER_TEMP "ludusavi") -Filter "ludusavi.exe" -Recurse | Select-Object -First 1
           if (-not $exe) { throw "ludusavi.exe was not found in the official release archive" }
@@ -62,6 +68,9 @@ jobs:
 
       - name: Run Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Run Rust Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --target x86_64-pc-windows-msvc
 
       - name: Check Rust Windows target
         run: cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
