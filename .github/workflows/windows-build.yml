@@ -3,7 +3,7 @@ name: Windows build
 
 on:
   push:
-    branches: [main, feature/embedded-browser-main-window]
+    branches: [main, feature/embedded-browser-main-window, work/mission-hardening]
   pull_request:
     branches: [main, feature/ludusavi-offline-repack-support]
   workflow_dispatch:
