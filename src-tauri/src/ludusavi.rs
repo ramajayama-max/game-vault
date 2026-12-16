@@ -200,6 +200,23 @@ fn sha256_file(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+fn resolve_backup_archive(backup_root: &Path, relative: &str) -> Result<PathBuf, String> {
+    let root = backup_root
+        .canonicalize()
+        .map_err(|e| format!("Resolve backup folder: {e}"))?;
+    let archive = backup_root
+        .join(relative)
+        .canonicalize()
+        .map_err(|e| format!("Backup archive is missing: {e}"))?;
+    if !archive.starts_with(&root) {
+        return Err("Backup archive path is outside the GameVault backup folder.".into());
+    }
+    if !archive.is_file() {
+        return Err("Backup archive path does not reference a file.".into());
+    }
+    Ok(archive)
+}
+
 fn record_skipped(state: &State<'_, AppState>, id: &str, message: &str) {
     if let Ok(db) = state.db.lock() {
         let _ = db.execute("UPDATE backups SET status='skipped', integrity_status='not_applicable' WHERE id=?1", [id]);
@@ -369,7 +386,7 @@ pub fn get_backup_history(app: AppHandle, state: State<'_, AppState>) -> Result<
     {
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
         for (id, relative) in paths {
-            if !backup_root.join(relative).is_file() {
+            if resolve_backup_archive(&backup_root, &relative).is_err() {
                 db.execute("UPDATE backups SET status='pruned',integrity_status='missing' WHERE id=?1", [&id]).map_err(|e| e.to_string())?;
             }
         }
@@ -408,12 +425,7 @@ pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backu
         ).map_err(|e| format!("Find backup archive: {e}"))?
     };
     let (_, backup_root) = dirs(&app)?;
-    let root = backup_root.canonicalize().map_err(|e| format!("Resolve backup folder: {e}"))?;
-    let candidate = backup_root.join(&relative);
-    let archive = candidate.canonicalize().map_err(|e| format!("Backup archive is missing: {e}"))?;
-    if !archive.starts_with(&root) {
-        return Err("Backup archive path is outside the GameVault backup folder.".into());
-    }
+    let archive = resolve_backup_archive(&backup_root, &relative)?;
     let expected: String = {
         let db = state.db.lock().map_err(|_| "Database lock poisoned".to_string())?;
         db.query_row("SELECT sha256 FROM backup_files WHERE backup_id=?1 ORDER BY id LIMIT 1", [&backup_id], |row| row.get(0))
@@ -438,6 +450,23 @@ pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backu
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn backup_archive_resolution_rejects_parent_traversal() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gamevault-backup-root-{unique}"));
+        let outside = std::env::temp_dir().join(format!("gamevault-outside-{unique}.zip"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("inside.zip"), b"inside").unwrap();
+        fs::write(&outside, b"outside").unwrap();
+
+        assert!(resolve_backup_archive(&root, "inside.zip").is_ok());
+        assert!(resolve_backup_archive(&root, "../".to_owned().as_str()).is_err());
+        assert!(resolve_backup_archive(&root, "../".to_owned().as_str()).is_err());
+
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_file(outside).unwrap();
+    }
 
     #[cfg(unix)]
     #[test]
