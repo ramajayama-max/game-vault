@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -103,15 +103,43 @@ fn run_cli(app: &AppHandle, args: &[&str]) -> Result<String, String> {
 }
 
 fn collect_archives(root: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(root) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_archives(&path, found);
-        } else if path.extension().is_some_and(|ext| {
-            ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("7z")
-        }) {
-            found.push(path);
+    // Ludusavi owns this directory, but it can still contain filesystem links.
+    // Never recurse through symlinked directories: doing so can escape the
+    // backup root or create cycles (for example, a link back to an ancestor).
+    let mut pending = vec![root.to_path_buf()];
+    let mut visited = HashSet::new();
+
+    while let Some(directory) = pending.pop() {
+        let Ok(canonical) = directory.canonicalize() else {
+            continue;
+        };
+        if !visited.insert(canonical) {
+            continue;
+        }
+
+        let Ok(entries) = fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+
+            // file_type() describes the directory entry itself and therefore
+            // lets us reject symlinks without following their targets.
+            if file_type.is_symlink() {
+                continue;
+            }
+            if file_type.is_dir() {
+                pending.push(path);
+            } else if file_type.is_file()
+                && path.extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("7z")
+                })
+            {
+                found.push(path);
+            }
         }
     }
 }
@@ -386,6 +414,27 @@ pub fn verify_backup_integrity(app: AppHandle, state: State<'_, AppState>, backu
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[cfg(unix)]
+    #[test]
+    fn archive_snapshot_does_not_follow_symlinked_directories() {
+        use std::os::unix::fs::symlink;
+
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gamevault-archive-links-{unique}"));
+        let outside = std::env::temp_dir().join(format!("gamevault-archive-outside-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("external.zip"), b"outside").unwrap();
+        symlink(&outside, root.join("linked-outside")).unwrap();
+        symlink(&root, outside.join("cycle-to-root")).unwrap();
+
+        let snapshot = archive_snapshot(&root);
+        assert!(snapshot.is_empty(), "archive discovery must not follow directory symlinks");
+
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(outside).unwrap();
+    }
 
     #[test]
     fn sha256_file_matches_known_digest() {
