@@ -1,51 +1,74 @@
 # GameVault Architecture
 
-## Current status
-This is the initial Tauri 2 + React + TypeScript + Rust foundation. Game detection, save discovery, backup, restore, hashing, and removable-drive workflows are not implemented in this checkpoint.
+**Status reviewed:** 2026-12-16  
+**Scope:** Current feature branch implementation, not a claim of production readiness.
 
-## Technology
-- Desktop shell: Tauri 2
-- UI: React + TypeScript + Vite
-- Native backend: Rust
-- Metadata persistence: SQLite via rusqlite
+## Product boundary
 
-## Boundaries
+GameVault is a Windows-first, offline-oriented desktop application for discovering installed games and managing game-save backups. The current source is a Tauri 2 desktop shell with a React/TypeScript/Vite frontend, Rust native commands, and SQLite metadata storage.
+
+## Runtime architecture
 
 ```text
-React UI --Tauri invoke--> Rust application layer
-                              |-- dashboard queries
-                              |-- planned game detection
-                              |-- planned save discovery / manifest
-                              |-- planned backup and restore
-                              |-- planned storage destinations
-                              |-- activity logging
-                              v
-                     SQLite metadata + filesystem backup payloads
+React + TypeScript frontend
+        |
+        | Tauri invoke / events
+        v
+Rust application layer
+  |-- game_detection.rs: heuristic Windows installation scan
+  |-- ludusavi.rs: bundled Ludusavi CLI, manifest, preview, backup, history, SHA-256
+  |-- downloads.rs: direct HTTP(S) downloads and browser download bookkeeping
+  |-- store.rs: isolated child WebView and browser controls
+  |
+  +--> SQLite (application metadata and backup history)
+  +--> App data/ludusavi (Ludusavi config and roots)
+  +--> App data/Backups (Ludusavi archive payloads)
+  +--> Downloads/GameVault (downloaded files)
 ```
 
-## Initial database entities
-- `games`: identity and installation metadata.
-- `save_locations`: custom or discovered save paths and confidence.
-- `backup_destinations`: local or removable destination metadata.
-- `backups`: backup operation/version metadata and status.
-- `backup_files`: relative paths, sizes, and integrity hashes.
-- `restore_history`: restore operation history.
-- `activity_logs`: user-visible activity.
-- `application_settings`: persisted preferences.
-- `schema_migrations`: schema version.
+## Persistence
 
-SQLite stores metadata only. Backup payloads will live in user-selected filesystem destinations. The database currently initializes an idempotent schema; a dedicated migration runner should be added before schema evolution becomes complex.
+- SQLite is initialized in the Tauri application data directory as `gamevault.sqlite3`.
+- Tables include games, save locations, backup destinations, backups, backup file metadata, restore history, activity logs, application settings, and schema migration markers.
+- Ludusavi config and game-root settings are stored under the application data directory.
+- Ludusavi backup archives are stored in the GameVault application data backup directory.
+- The direct download manager currently keeps task state in memory; download history does not survive an application restart.
+- The current schema initialization is idempotent but is not yet a complete migration framework.
 
-## Safety principles
-1. Backups never modify original save files.
-2. Restore detects existing destination files and requires explicit confirmation before replacement.
-3. Backup writes use staging and only become complete after verification.
-4. Validate paths and define symbolic-link behavior explicitly.
-5. Missing removable media never causes silent redirection.
-6. Logs must not contain secrets or unrelated file contents.
+## Backup lifecycle
 
-## Planned Rust module boundaries
-`game_detection`, `save_discovery`, `manifest`, `backup`, `restore`, `storage`, `integrity`, `database`, and `logging`. Keep long-running filesystem work off the UI thread and report progress through Tauri events or task commands.
+1. User adds one or more game installation roots; the backend canonicalizes and persists the directories.
+2. GameVault writes a Ludusavi configuration with the official manifest URL and local backup path.
+3. User requests a read-only Ludusavi preview and selects a game title.
+4. GameVault records a pending history row, snapshots archive metadata, and invokes Ludusavi using argument-separated process execution (no shell).
+5. A newly written archive is identified, hashed with SHA-256, and recorded in SQLite.
+6. History verification re-hashes the archive and checks that its canonical path remains inside the backup root.
 
-## Offline-first
-Game detection, cached manifest lookup, backup, verification, and restore must work without network access. Manifest refresh is optional and must never block local workflows. Ludusavi integration and license review remain open tasks.
+Archive discovery now uses iterative directory traversal, skips symlink entries, and tracks canonical directories to avoid cycles. Restore and conflict resolution are not yet implemented.
+
+## Browser isolation
+
+The Browser workspace creates a Tauri child WebView inside the main native window. The child WebView has HTTP/HTTPS navigation filtering and denies new-window creation. The main window's capability file is scoped to the main window; the child WebView is not given the application's default capability. Browser-origin downloads are directed into the GameVault download directory and represented in the in-memory download manager.
+
+Tauri's multi-WebView API currently requires the `unstable` Cargo feature in this implementation. Windows WebView2 and Linux WebKitGTK behavior still require independent build and runtime validation.
+
+## Platform strategy
+
+- **Windows 10/11 x64:** primary target. Ludusavi is currently bundled as a Windows executable by the Windows Actions workflow. The heuristic scanner searches selected common Windows install locations and Steam library folders.
+- **Linux:** not yet a supported game-discovery target. The current scanner explicitly reports that automatic discovery is Windows-only. Browser WebKitGTK compatibility is not established by source presence alone.
+- **Steam Proton:** future work; no verified Proton save discovery is claimed.
+
+## Security and reliability boundaries
+
+- Original game files should be read only during discovery and backup.
+- Backup archives must be staged and verified before being reported as completed; interruption recovery still needs further work.
+- Restore must preview conflicts and require explicit confirmation before replacing existing files.
+- Removable storage must never silently fall back to another destination.
+- Remote browser content must remain isolated from privileged GameVault commands.
+- Downloads need bounded size/time, cancellation, durable task history, and redirect/network policy before production use.
+- The bundled Ludusavi release needs checksum or signature verification in CI.
+- See [Security Review](SECURITY_REVIEW.md), [Project Status](PROJECT_STATUS.md), and [Next Session](NEXT_SESSION.md).
+
+## Current release classification
+
+**Functional prototype, not production-ready.** The Ludusavi and embedded-browser work exists on open feature branches and requires successful CI plus real Windows runtime QA. Restore, USB destinations, robust download lifecycle, and Linux/Proton support remain incomplete.
